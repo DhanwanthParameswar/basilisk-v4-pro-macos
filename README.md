@@ -5,6 +5,12 @@
 A native Mac app for the Razer Basilisk V4 Pro. Razer Synapse doesn't support this mouse on macOS, so I
 reverse engineered it and wrote my own.
 
+<p align="center">
+  <a href="https://github.com/DhanwanthParameswar/basilisk-v4-pro-macos/releases/latest/download/Basilisk.zip"><img src="https://img.shields.io/badge/Download_for_Mac-Basilisk.zip-2ea44f?style=for-the-badge&logo=apple&logoColor=white" height="44" alt="Download for Mac"></a>
+  <br>
+  <sub>macOS 27 · Apple silicon · signed and notarized · <a href="https://github.com/DhanwanthParameswar/basilisk-v4-pro-macos/releases/latest">release notes</a></sub>
+</p>
+
 The repo has two parts:
 
 1. **The app.** SwiftUI, macOS 27. Works over the USB cable, the HyperSpeed dongle or Bluetooth.
