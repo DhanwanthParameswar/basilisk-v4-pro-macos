@@ -59,7 +59,8 @@ How it stays efficient:
 - **Full read once per connect.** After that only battery, charging and the active stage are
   refreshed: every 4 s while the window is visible, every 60 s otherwise (timer tolerance 25%).
 - **Writes are optimistic.** The UI updates at once and reverts with an alert if the mouse rejects the
-  write. Sliders and text fields only send when you let go or press Return.
+  write. Sliders and text fields only send when you let go or press Return, and color picker drags
+  are batched (one write per ~50 ms pause) while the preview follows the cursor.
 - **Drawing is cheap.** The artwork is pre-parsed Paths in a single Canvas. The lighting animation runs
   only for moving effects, is capped at 20 fps, and pauses when hidden.
 - **VM detection.** If a Parallels/VMware VM has claimed the USB device, the app says so instead of

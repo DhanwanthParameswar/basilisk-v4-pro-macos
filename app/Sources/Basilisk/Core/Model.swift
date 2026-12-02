@@ -19,7 +19,7 @@ enum PollingRate: Int, CaseIterable, Identifiable, Sendable {
     case hz125 = 125, hz500 = 500, hz1000 = 1000, hz2000 = 2000, hz4000 = 4000, hz8000 = 8000
     var id: Int { rawValue }
     var divisor: UInt8 { UInt8(8000 / rawValue) }
-    var label: String { rawValue >= 1000 ? "\(rawValue / 1000)K" : "\(rawValue)" }
+    var label: String { rawValue >= 1000 ? "\(rawValue / 1000) kHz" : "\(rawValue) Hz" }
     init?(divisor: UInt8) {
         guard divisor > 0 else { return nil }
         self.init(rawValue: 8000 / Int(divisor))

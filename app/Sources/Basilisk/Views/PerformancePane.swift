@@ -24,7 +24,7 @@ struct PerformancePane: View {
 
             Section {
                 Picker("Polling rate", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
-                    ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
+                    ForEach(PollingRate.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
             } header: {

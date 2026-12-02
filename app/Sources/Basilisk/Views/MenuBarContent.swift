@@ -42,7 +42,7 @@ struct MenuBarContent: View {
                 }
                 .pickerStyle(.segmented)
                 Picker("Polling", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
-                    ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
+                    ForEach(PollingRate.allCases) { Text($0.label).tag($0) }
                 }
                 Picker("Scroll", selection: Binding(get: { device.scrollMode }, set: { device.setScrollMode($0) })) {
                     ForEach(ScrollMode.allCases) { Text($0.label).tag($0) }
