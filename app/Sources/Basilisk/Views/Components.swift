@@ -28,10 +28,11 @@ struct ArtworkPane<Art: View, Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            // A scroll view of its own so the toolbar's scroll-edge backing spans the whole
-            // window width, instead of stopping where the form column starts.
-            ScrollView {
+        // One full-width form so the toolbar's scroll-edge effect covers the whole window; the
+        // artwork floats in the form's leading margin and stays put while the settings scroll.
+        PaneForm { content }
+            .contentMargins(.leading, 230, for: .scrollContent)
+            .overlay(alignment: .topLeading) {
                 VStack(spacing: 14) {
                     art.frame(width: 190, height: 304)
                     Text(caption)
@@ -42,13 +43,6 @@ struct ArtworkPane<Art: View, Content: View>: View {
                 .padding(.top, 24)
                 .padding(.horizontal, 20)
             }
-            .frame(width: 230)
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.never)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-
-            PaneForm { content }
-        }
     }
 }
 
