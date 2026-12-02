@@ -30,6 +30,7 @@ string) and ad-hoc signs it. You can copy the app to /Applications.
 | Power | Battery and charging, sleep timeout, low-power threshold | `07:80/84` `07:03` `07:01` |
 | Onboard Memory | The 5 profile slots (like Synapse's On-Board Memory): activate, save the active settings into a slot, rename, delete; free flash. The other panes edit whichever profile is active | `05:81/84/04` `05:02/03` `05:08/88` `05:8c` `06:8e` |
 | Menu bar | Battery, stage buttons, polling, scroll mode | — |
+| Updates | Checks GitHub Releases daily (toggle in Settings, or Basilisk → Check for Updates…). Installs only a zip whose app is signed by the same Developer ID team with the same bundle id, then relaunches | — |
 
 All settings are saved **on the mouse**, so they keep working without the app.
 

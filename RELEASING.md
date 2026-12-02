@@ -86,6 +86,13 @@ GitHub Release.
 
 ## Notes
 
+- **In-app updates** (1.3.1+) read `releases/latest`. For a release to be offered and installable: tag it
+  `vX.Y.Z` with a version higher than `CFBundleShortVersionString`, don't mark it draft or pre-release,
+  attach a `.zip` with "Basilisk" in its name containing `Basilisk.app` (the `ditto -c -k --keepParent`
+  zip), and sign with the Developer ID team `Q6VZV3RC8P` and bundle id `io.github.dhanwanthparameswar.basilisk`.
+  Anything else is refused. The release body is shown as the update notes. To test without publishing,
+  run the app with `BASILISK_UPDATE_FEED=file:///path/to/latest.json` (a stand-in for the API response).
+
 - **Runner macOS version:** the workflow uses `macos-15`. Basilisk targets macOS 27, so
   CI builds will only succeed once a runner image ships the macOS 27 SDK / matching Xcode.
   Bump `runs-on:` then. Until then, local builds (your machine) are the release path.

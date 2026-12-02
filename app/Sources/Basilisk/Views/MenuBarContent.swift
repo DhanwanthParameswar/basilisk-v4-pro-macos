@@ -1,5 +1,6 @@
 import SwiftUI
 import ServiceManagement
+import Combine
 import ApplicationServices
 
 /// Compact controls in the menu bar (window-style MenuBarExtra).
@@ -17,7 +18,8 @@ struct MenuBarContent: View {
                     if let k = device.kind {
                         Label(k.longName, systemImage: k.symbol).font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Not connected").font(.caption).foregroundStyle(.secondary)
+                        Text(device.connection == .asleep ? "Asleep · move it to wake" : "Not connected")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -55,6 +57,22 @@ struct MenuBarContent: View {
                 Text("Connect by cable or dongle for quick controls.").font(.caption).foregroundStyle(.secondary)
             }
 
+            if let update = Updater.shared.available {
+                Divider()
+                HStack {
+                    Label("Basilisk \(update.version) is available", systemImage: "arrow.down.circle.fill")
+                        .font(.callout).foregroundStyle(.tint)
+                    Spacer()
+                    Button("Update…") {
+                        NSApp.setActivationPolicy(.regular)
+                        openWindow(id: "main")
+                        NSApp.activate()
+                        Updater.shared.prompt = update
+                    }
+                    .controlSize(.small)
+                }
+            }
+
             Divider()
             HStack {
                 Button("Open Basilisk") {
@@ -86,6 +104,8 @@ struct SettingsView: View {
             }))
             Text("Your settings live on the mouse itself; Basilisk only needs to run while you change them. Keeping it in the menu bar shows battery and quick controls.")
                 .font(.caption).foregroundStyle(.secondary)
+
+            UpdatesSection()
 
             PermissionsSection()
         }
@@ -132,6 +152,42 @@ struct PermissionsSection: View {
             } else {
                 Button("Enable…", action: enable).buttonStyle(.borderedProminent)
             }
+        }
+    }
+}
+
+struct UpdatesSection: View {
+    @State private var updater = Updater.shared
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Check for updates automatically", isOn: Binding(get: { updater.autoCheck }, set: { updater.autoCheck = $0 }))
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version \(Updater.currentVersion)")
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                if let r = updater.available {
+                    Button("Update to \(r.version)…") { updater.prompt = r }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("Check Now") { Task { await updater.check(userInitiated: true) } }
+                        .disabled(updater.state == .checking)
+                }
+            }
+        }
+    }
+
+    private var status: String {
+        switch updater.state {
+        case .checking: return "Checking…"
+        case .available(let r): return "Basilisk \(r.version) is available."
+        case .downloading(let f): return "Downloading… \(Int(f * 100))%"
+        case .installing: return "Installing…"
+        case .failed(let why): return why
+        case .upToDate, .idle:
+            guard let d = updater.lastChecked else { return "Not checked yet." }
+            return "Last checked \(d.formatted(.relative(presentation: .named)))."
         }
     }
 }

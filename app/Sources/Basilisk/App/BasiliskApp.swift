@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Shared.device.start()
             GestureEngine.shared.requestAccessIfNeeded()
             GestureEngine.shared.start()
+            Updater.shared.startAutomaticChecks()
         }
     }
     /// Keep running in the menu bar after the window closes (when the extra is shown),
@@ -63,6 +64,9 @@ struct BasiliskApp: App {
         .defaultSize(width: 980, height: 660)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await Updater.shared.check(userInitiated: true) } }
+            }
         }
 
         MenuBarExtra(isInserted: $showMenuBar) {

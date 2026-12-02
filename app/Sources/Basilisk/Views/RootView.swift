@@ -73,6 +73,16 @@ struct RootView: View {
         } message: {
             Text(device.lastError ?? "")
         }
+        .sheet(isPresented: Binding(get: { Updater.shared.prompt != nil },
+                                    set: { if !$0 { Updater.shared.prompt = nil } })) {
+            if let r = Updater.shared.prompt { UpdateSheet(release: r) }
+        }
+        .alert("Software Update", isPresented: Binding(get: { Updater.shared.message != nil },
+                                                       set: { if !$0 { Updater.shared.message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(Updater.shared.message ?? "")
+        }
         .onAppear { device.windowVisible = true }
         .onDisappear { device.windowVisible = false }
         .onChange(of: scenePhase) { _, phase in device.windowVisible = phase == .active }
@@ -114,6 +124,8 @@ struct DeviceCard: View {
                     .labelStyle(.titleAndIcon)
                 case .searching:
                     Text("Not connected").font(.caption).foregroundStyle(.secondary)
+                case .asleep:
+                    Text("Asleep · move it to wake").font(.caption).foregroundStyle(.secondary)
                 case .unreachable:
                     Text("Mouse not answering").font(.caption).foregroundStyle(.orange)
                 }
@@ -128,14 +140,23 @@ struct DisconnectedView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Connect your Basilisk V4 Pro", systemImage: "computermouse")
+            if device.connection == .asleep {
+                Label("Your mouse is asleep", systemImage: "moon.zzz")
+            } else {
+                Label("Connect your Basilisk V4 Pro", systemImage: "computermouse")
+            }
         } description: {
             switch device.connection {
+            case .asleep: Text("Move it or click a button to wake it. Basilisk reconnects on its own. If it's switched off or on another computer, turn it back on here.")
             case .unreachable(let why): Text(why)
             default: Text("Plug in the USB cable, use the HyperSpeed dongle, or pair it over Bluetooth. Basilisk finds it automatically.")
             }
         } actions: {
-            ProgressView().controlSize(.small)
+            VStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Button("Reconnect") { device.reconnect() }
+                    .controlSize(.small)
+            }
         }
     }
 }
