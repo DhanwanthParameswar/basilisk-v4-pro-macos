@@ -144,7 +144,7 @@ struct OverviewPane: View {
                              detail: device.charging ? "Charging" : "On battery")
                     }
                     GridRow {
-                        Stat(title: "Polling rate", value: full ? "\(device.pollingRate.rawValue.formatted()) Hz" : "—")
+                        Stat(title: "Polling rate", value: full ? device.pollingRate.label : "—")
                         Stat(title: "Scroll wheel", value: full ? device.scrollMode.label : "—",
                              detail: full ? (device.smartReel ? "Smart-Reel on" : "Smart-Reel off") : nil)
                     }

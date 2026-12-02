@@ -11,7 +11,7 @@ The repo has two parts:
 2. **The protocol spec.** Every command the firmware accepts, the packet format, all three transports,
    onboard memory, and notes from taking the firmware apart.
 
-<p align="center"><img src="docs/overview.png" width="760" alt="Overview pane with the mouse preview, DPI, battery and quick settings"></p>
+<p align="center"><img src="docs/overview-v1.3.1.png" width="760" alt="Overview pane with the mouse preview, DPI, battery and quick settings"></p>
 
 ## What the app does
 
@@ -39,11 +39,11 @@ doesn't ask for Input Monitoring. More detail in [app/README.md](app/README.md).
 
 <table>
   <tr>
-    <td><img src="docs/buttons.png" alt="Buttons pane"></td>
-    <td><img src="docs/lighting.png" alt="Lighting pane"></td>
+    <td><img src="docs/buttons-v1.3.1.png" alt="Buttons pane"></td>
+    <td><img src="docs/lighting-v1.3.1.png" alt="Lighting pane"></td>
   </tr>
   <tr>
-    <td><img src="docs/performance.png" alt="Performance pane with DPI stages"></td>
+    <td><img src="docs/performance-v1.3.1.png" alt="Performance pane with DPI stages"></td>
     <td valign="middle">
       Buttons, lighting and DPI stages. Click a part of the mouse picture to jump to that button or
       lighting zone.

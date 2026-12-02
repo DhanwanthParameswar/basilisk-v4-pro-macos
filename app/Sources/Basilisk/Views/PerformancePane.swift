@@ -30,7 +30,7 @@ struct PerformancePane: View {
             } header: {
                 Text("Polling Rate")
             } footer: {
-                Text("How often the mouse reports to your Mac. Higher is smoother but uses more battery; 4000 Hz and 8000 Hz work best over the HyperSpeed dongle or cable.")
+                Text("How often the mouse reports to your Mac. Higher is smoother but uses more battery; 4 kHz and 8 kHz work best over the HyperSpeed dongle or cable.")
             }
 
             Section {
