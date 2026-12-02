@@ -89,6 +89,7 @@ GitHub Release.
 - **Runner macOS version:** the workflow uses `macos-15`. Basilisk targets macOS 27, so
   CI builds will only succeed once a runner image ships the macOS 27 SDK / matching Xcode.
   Bump `runs-on:` then. Until then, local builds (your machine) are the release path.
-- **Bundle id:** currently `local.basilisk.v4pro`. For a public app you may want your
-  org's reverse-DNS (e.g. `com.yourorg.basilisk`) — set `BASILISK_BUNDLE_ID` when building.
-  Changing it resets the app's macOS permission grants, so decide before you distribute.
+- **Bundle id:** `io.github.dhanwanthparameswar.basilisk` (since 1.3.1; earlier builds were
+  `local.basilisk.v4pro`). Don't change it again: macOS ties Accessibility permission and the
+  login item to it, so users would have to re-grant them. The app copies preferences from the
+  old id on first launch. Override with `BASILISK_BUNDLE_ID` only for local experiments.

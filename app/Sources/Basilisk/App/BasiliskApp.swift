@@ -39,6 +39,20 @@ struct BasiliskApp: App {
             IconRenderer.render(to: CommandLine.arguments[i + 1])
             exit(0)
         }
+        Self.migrateLegacyDefaults()
+    }
+
+    /// Releases up to 1.3 shipped as `local.basilisk.v4pro`. Carry their preferences (menu bar extra,
+    /// System Gesture assignments) over to the current bundle id once, so updating loses nothing.
+    private static func migrateLegacyDefaults() {
+        let legacy = "local.basilisk.v4pro"
+        let defaults = UserDefaults.standard
+        guard Bundle.main.bundleIdentifier != legacy,
+              !defaults.bool(forKey: "migratedLegacyDefaults") else { return }
+        for (key, value) in defaults.persistentDomain(forName: legacy) ?? [:] where defaults.object(forKey: key) == nil {
+            defaults.set(value, forKey: key)
+        }
+        defaults.set(true, forKey: "migratedLegacyDefaults")
     }
 
     var body: some Scene {
