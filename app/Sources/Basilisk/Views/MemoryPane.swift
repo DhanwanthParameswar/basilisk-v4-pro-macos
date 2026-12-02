@@ -20,7 +20,15 @@ struct MemoryPane: View {
     @State private var pendingOverwrite: OnboardProfile?
 
     var body: some View {
-        Form {
+        PaneForm(needsFullControl: false) {
+            if !device.supportsFullControl {
+                Section {
+                    Label("Over Bluetooth you can switch, rename and delete profiles. Saving settings into a slot needs the cable or the HyperSpeed dongle.",
+                          systemImage: "dot.radiowaves.right")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+
             Section {
                 ForEach(1...UInt8(OnboardProfile.slotCount), id: \.self) { slot in
                     SlotRow(slot: slot,
@@ -31,16 +39,9 @@ struct MemoryPane: View {
             } header: {
                 Text("Profiles")
             } footer: {
-                Text("The profile button on top of the mouse cycles through saved profiles, and its light shows the slot colour. The other panes always edit the active profile.")
+                Text("The profile button on top of the mouse cycles through saved profiles; its light shows the slot color. Each profile keeps its own sensitivity stages, polling rate, scroll mode, Smart-Reel, brightness and button assignments. Lighting effects, scroll acceleration, lift-off and power settings are shared, and the other panes always edit the active profile.")
             }
             .disabled(device.profileBusy)
-
-            Section {
-                LabeledContent("Saved per profile", value: "Sensitivity stages, polling rate, scroll mode, Smart-Reel, brightness, button assignments")
-                LabeledContent("Shared by all profiles", value: "Lighting effects, scroll acceleration, lift-off, power")
-            } header: {
-                Text("What a profile holds")
-            }
 
             if let s = device.storage {
                 Section("Storage") {
@@ -54,7 +55,7 @@ struct MemoryPane: View {
                         }
                         .font(.callout)
                         if s.recyclable > 0 {
-                            Text("\(Self.kb(s.recyclable)) is held by deleted items and is reclaimed when the memory is reorganised.")
+                            Text("\(Self.kb(s.recyclable)) is held by deleted items and is reclaimed when the memory is reorganized.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -62,19 +63,6 @@ struct MemoryPane: View {
                 }
             }
 
-            if !device.supportsFullControl {
-                Section {
-                    Label("Over Bluetooth you can switch, rename and delete profiles. Saving settings into a slot needs the cable or the HyperSpeed dongle.",
-                          systemImage: "dot.radiowaves.right")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .toolbar {
-            if device.profileBusy {
-                ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
-            }
         }
         .task { if device.profiles.isEmpty { await device.refreshProfiles() } }
         .alert(prompt.map { $0.isSave ? "Save to slot \($0.slot)" : "Rename profile" } ?? "",
@@ -176,7 +164,7 @@ private struct SlotRow: View {
                             .foregroundStyle(Color.accentColor)
                     }
                 }
-                Text(slot == 1 ? "Slot 1 · Default · White" : "Slot \(slot) · \(OnboardProfile(id: slot, name: "", color: color).colorName)")
+                Text(slot == 1 ? "Slot 1 · White" : "Slot \(slot) · \(OnboardProfile(id: slot, name: "", color: color).colorName)")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -204,8 +192,9 @@ private struct SlotRow: View {
                 .accessibilityLabel("More actions for \(profile.displayName)")
                 }
             } else {
-                Button("Save Active Settings Here…", action: onSave)
+                Button("Save Here…", action: onSave)
                     .disabled(!device.supportsFullControl)
+                    .help("Copy the active profile's settings into this slot")
             }
         }
         .padding(.vertical, 3)

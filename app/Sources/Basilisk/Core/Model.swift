@@ -77,7 +77,7 @@ enum EffectKind: UInt8, CaseIterable, Identifiable, Sendable {
     var label: String {
         switch self {
         case .off: "Off"; case .staticColor: "Static"; case .breathing: "Breathing"
-        case .spectrum: "Spectrum Cycling"; case .wave: "Wave"; case .reactive: "Reactive"
+        case .spectrum: "Spectrum"; case .wave: "Wave"; case .reactive: "Reactive"
         }
     }
     var symbol: String {

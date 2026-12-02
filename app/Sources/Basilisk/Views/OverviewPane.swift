@@ -83,88 +83,83 @@ final class ClickTracker {
 struct OverviewPane: View {
     @Environment(DeviceManager.self) private var device
 
+    private var full: Bool { device.supportsFullControl }
+
     var body: some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 28) {
-                LiveMouse()
-                    .frame(width: 230, height: 368)
-                    .padding(.top, 8)
+        PaneForm(needsFullControl: false) {
+            Section { hero }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Razer Basilisk V4 Pro").font(.largeTitle.weight(.semibold))
-                        if let k = device.kind {
-                            Label(k.longName, systemImage: k.symbol).foregroundStyle(.secondary)
+            if full {
+                Section("Quick Settings") {
+                    Picker("Sensitivity", selection: Binding(get: { device.activeStage }, set: { device.selectStage($0) })) {
+                        ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, s in
+                            Text(s.x.formatted()).tag(i)
                         }
                     }
-                    .padding(.bottom, 6)
-
-                    Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                        GridRow {
-                            StatTile(title: "Sensitivity",
-                                     value: device.supportsFullControl ? "\(device.activeDPI)" : "—",
-                                     detail: device.supportsFullControl ? "DPI · stage \(device.activeStage + 1) of \(device.stages.count)" : "Needs USB or dongle",
-                                     symbol: "scope")
-                            StatTile(title: "Polling Rate",
-                                     value: device.supportsFullControl ? "\(device.pollingRate.rawValue)" : "—",
-                                     detail: device.supportsFullControl ? "Hz" : "Needs USB or dongle",
-                                     symbol: "waveform.path.ecg")
-                        }
-                        GridRow {
-                            StatTile(title: "Battery",
-                                     value: device.battery.map { "\($0)%" } ?? "—",
-                                     detail: device.charging ? "Charging" : "On battery",
-                                     symbol: BatteryBadge(level: device.battery, charging: device.charging).symbol,
-                                     tint: (device.battery ?? 100) <= 15 ? .red : .green)
-                            StatTile(title: "Scroll Wheel",
-                                     value: device.supportsFullControl ? device.scrollMode.label : "—",
-                                     detail: device.supportsFullControl ? (device.smartReel ? "Smart-Reel on" : "Smart-Reel off") : "Needs USB or dongle",
-                                     symbol: device.scrollMode.symbol)
-                        }
+                    .pickerStyle(.segmented)
+                    Picker("Polling rate", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
+                        ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
                     }
-
-                    if device.supportsFullControl {
-                        quickStages
-                    } else {
-                        LimitedConnectionNotice()
-                            .padding(12)
-                            .glassEffect(in: .rect(cornerRadius: 16))
+                    Picker("Scroll mode", selection: Binding(get: { device.scrollMode }, set: { device.setScrollMode($0) })) {
+                        ForEach(ScrollMode.allCases) { Text($0.label).tag($0) }
                     }
-
-                    HStack(spacing: 16) {
-                        if let fw = device.firmware { LabeledContent("Firmware", value: fw) }
-                        if let sn = device.serial, !sn.isEmpty { LabeledContent("Serial", value: sn) }
-                    }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                    if device.profiles.count > 1 { profilePicker }
                 }
-                .frame(maxWidth: 520, alignment: .leading)
+            } else {
+                Section { LimitedConnectionNotice() }
+                if device.profiles.count > 1 { Section { profilePicker } }
             }
-            .padding(28)
-            .frame(maxWidth: .infinity)
+
+            Section("About") {
+                if let k = device.kind {
+                    LabeledContent("Connection") { Label(k.longName, systemImage: k.symbol) }
+                }
+                if let fw = device.firmware { LabeledContent("Firmware", value: fw) }
+                if let sn = device.serial, !sn.isEmpty {
+                    LabeledContent("Serial number") { Text(sn).textSelection(.enabled) }
+                }
+            }
         }
         .animation(.snappy, value: device.activeStage)
     }
 
-    private var quickStages: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Sensitivity Stages").font(.headline)
-            HStack(spacing: 8) {
-                ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, stage in
-                    Button {
-                        device.selectStage(i)
-                    } label: {
-                        Text("\(stage.x)")
-                            .monospacedDigit()
-                            .frame(maxWidth: .infinity)
+    private var hero: some View {
+        HStack(alignment: .center, spacing: 28) {
+            LiveMouse()
+                .frame(width: 160, height: 256)
+                .padding(.vertical, 8)
+
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Basilisk V4 Pro").font(.title.weight(.semibold))
+                    if let k = device.kind {
+                        Label(k.longName, systemImage: k.symbol).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.glass)
-                    .tint(i == device.activeStage ? .accentColor : nil)
-                    .controlSize(.large)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 16) {
+                    GridRow {
+                        Stat(title: "Sensitivity", value: full ? "\(device.activeDPI.formatted()) DPI" : "—",
+                             detail: full ? "Stage \(device.activeStage + 1) of \(device.stages.count)" : nil)
+                        Stat(title: "Battery", value: device.battery.map { "\($0)%" } ?? "—",
+                             detail: device.charging ? "Charging" : "On battery")
+                    }
+                    GridRow {
+                        Stat(title: "Polling rate", value: full ? "\(device.pollingRate.rawValue.formatted()) Hz" : "—")
+                        Stat(title: "Scroll wheel", value: full ? device.scrollMode.label : "—",
+                             detail: full ? (device.smartReel ? "Smart-Reel on" : "Smart-Reel off") : nil)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var profilePicker: some View {
+        Picker("Profile", selection: Binding(get: { device.activeProfile },
+                                             set: { id in Task { await device.activateProfile(id) } })) {
+            ForEach(device.profiles) { Text($0.displayName).tag($0.id) }
+        }
+        .disabled(device.profileBusy)
     }
 }
 

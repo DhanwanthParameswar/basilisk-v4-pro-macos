@@ -35,18 +35,12 @@ struct MenuBarContent: View {
             }
 
             if device.supportsFullControl {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Sensitivity").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, s in
-                            Button { device.selectStage(i) } label: {
-                                Text("\(s.x)").font(.caption.monospacedDigit()).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.glass)
-                            .tint(i == device.activeStage ? .accentColor : nil)
-                        }
+                Picker("DPI", selection: Binding(get: { device.activeStage }, set: { device.selectStage($0) })) {
+                    ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, st in
+                        Text("\(st.x)").monospacedDigit().tag(i)
                     }
                 }
+                .pickerStyle(.segmented)
                 Picker("Polling", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
                     ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
                 }
@@ -95,15 +89,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Toggle("Show in menu bar", isOn: $showMenuBar)
-            Toggle("Open at login", isOn: Binding(get: { launchAtLogin }, set: { on in
-                do {
-                    if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                } catch {}
-                launchAtLogin = SMAppService.mainApp.status == .enabled
-            }))
-            Text("Your settings live on the mouse itself; Basilisk only needs to run while you change them. Keeping it in the menu bar shows battery and quick controls.")
-                .font(.caption).foregroundStyle(.secondary)
+            Section {
+                Toggle("Show in menu bar", isOn: $showMenuBar)
+                Toggle("Open at login", isOn: Binding(get: { launchAtLogin }, set: { on in
+                    do {
+                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    } catch {}
+                    launchAtLogin = SMAppService.mainApp.status == .enabled
+                }))
+            } header: {
+                Text("General")
+            } footer: {
+                Text("Your settings live on the mouse itself; Basilisk only needs to run while you change them. Keeping it in the menu bar shows battery and quick controls.")
+            }
 
             UpdatesSection()
 
@@ -124,7 +122,7 @@ struct PermissionsSection: View {
         Section("Permissions") {
             permissionRow(
                 title: "Accessibility",
-                detail: "Required for System Gestures — button actions macOS has no stored shortcut for, like Mission Control, Launchpad and switching Spaces.",
+                detail: "Needed for System Gestures: button actions macOS has no stored shortcut for, like Mission Control, Launchpad and switching Spaces.",
                 granted: accessibility
             ) {
                 GestureEngine.shared.requestAccessIfNeeded()

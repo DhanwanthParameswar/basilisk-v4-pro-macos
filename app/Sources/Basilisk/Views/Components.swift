@@ -1,30 +1,115 @@
 import SwiftUI
 
-/// Large figure tile used on the overview (Liquid Glass).
-struct StatTile: View {
+/// Every settings pane is one of these: a grouped form on the window background, with the
+/// Bluetooth notice always first and the controls disabled when the link can't change them.
+struct PaneForm<Content: View>: View {
+    @Environment(DeviceManager.self) private var device
+    var needsFullControl = true
+    @ViewBuilder var content: Content
+
+    private var limited: Bool { needsFullControl && device.isConnected && !device.supportsFullControl }
+
+    var body: some View {
+        Form {
+            if limited { Section { LimitedConnectionNotice() } }
+            Group { content }.disabled(limited)
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+/// A pane with the mouse artwork pinned on the left and its settings form on the right, on one
+/// continuous background so the two read as a single surface.
+struct ArtworkPane<Art: View, Content: View>: View {
+    var caption: String
+    @ViewBuilder var art: Art
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 14) {
+                art.frame(width: 190, height: 304)
+                Text(caption)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 180)
+            }
+            .padding(.top, 24)
+            .padding(.horizontal, 20)
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            PaneForm { content }
+        }
+    }
+}
+
+/// A selectable tile (effect, scroll mode): a quiet fill that takes the accent colour when chosen.
+struct ChoiceTile: View {
+    let title: String
+    let symbol: String
+    var detail: String? = nil
+    var multicolor = false
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: detail == nil ? .center : .leading, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .symbolRenderingMode(multicolor ? .multicolor : .hierarchical)
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .frame(height: 22)
+                Text(title).font(detail == nil ? .callout : .callout.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: detail == nil ? .center : .topLeading)
+            .padding(10)
+        }
+        .buttonStyle(TileButtonStyle(selected: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct TileButtonStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        configuration.label
+            .contentShape(shape)
+            .background(shape.fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(configuration.isPressed ? 0.10 : 0.05)))
+            .overlay(shape.strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(enabled ? 1 : 0.5)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .animation(.snappy(duration: 0.2), value: selected)
+    }
+}
+
+/// A figure on the overview: big number, small caption.
+struct Stat: View {
     let title: String
     let value: String
     var detail: String? = nil
-    let symbol: String
-    var tint: Color = .accentColor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .labelStyle(.titleAndIcon)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
             Text(value)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .contentTransition(.numericText())
-            if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
+                .lineLimit(1).minimumScaleFactor(0.7)
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .glassEffect(.regular.tint(tint.opacity(0.06)), in: .rect(cornerRadius: 16))
     }
 }
 
@@ -80,10 +165,11 @@ struct DPIField: View {
 
     var body: some View {
         TextField("DPI", text: $text)
+            .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
-            .frame(width: 76)
+            .frame(width: 72)
             .focused($focused)
             .onAppear { text = "\(value)" }
             .onChange(of: value) { _, v in if !focused { text = "\(v)" } }

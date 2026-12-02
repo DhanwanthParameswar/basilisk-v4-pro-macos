@@ -6,7 +6,7 @@ struct PowerPane: View {
     @State private var lowPower: Double = 30
 
     var body: some View {
-        Form {
+        PaneForm(needsFullControl: false) {
             Section {
                 HStack(spacing: 16) {
                     BatteryRing(level: device.battery, charging: device.charging)
@@ -24,41 +24,45 @@ struct PowerPane: View {
                 .padding(.vertical, 6)
             }
 
+            if !device.supportsFullControl {
+                Section { LimitedConnectionNotice() }
+            }
+
+            Section {
+                LabeledContent("Turn lighting off below") {
+                    HStack {
+                        Slider(value: $lowPower, in: 5...100, step: 5) { editing in
+                            if !editing { device.lowPowerPercent = Int(lowPower); device.commitLowPower() }
+                        }
+                        .frame(maxWidth: 240)
+                        Text("\(Int(lowPower))%").monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                    }
+                }
+            } header: {
+                Text("Low Power")
+            } footer: {
+                Text("Below this battery level the mouse switches its lighting off to last longer.")
+            }
+            .disabled(!device.supportsFullControl)
+
             Section {
                 LabeledContent("Sleep after") {
                     HStack {
                         Slider(value: $sleep, in: 1...15, step: 1) { editing in
                             if !editing { device.sleepMinutes = Int(sleep); device.commitSleep() }
                         }
-                        .frame(maxWidth: 260)
-                        Text("\(Int(sleep)) min").monospacedDigit().frame(width: 52, alignment: .trailing)
+                        .frame(maxWidth: 240)
+                        Text("\(Int(sleep)) min").monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
                     }
                 }
+            } header: {
+                Text("Sleep")
             } footer: {
                 Text("The mouse sleeps after this long without movement and wakes when you move it.")
             }
             .disabled(!device.supportsFullControl)
 
-            Section {
-                LabeledContent("Low-power mode at") {
-                    HStack {
-                        Slider(value: $lowPower, in: 5...100, step: 5) { editing in
-                            if !editing { device.lowPowerPercent = Int(lowPower); device.commitLowPower() }
-                        }
-                        .frame(maxWidth: 260)
-                        Text("\(Int(lowPower))%").monospacedDigit().frame(width: 52, alignment: .trailing)
-                    }
-                }
-            } footer: {
-                Text("Below this battery level the mouse turns its lighting off to last longer.")
-            }
-            .disabled(!device.supportsFullControl)
-
-            if !device.supportsFullControl {
-                Section { LimitedConnectionNotice() }
-            }
         }
-        .formStyle(.grouped)
         .onAppear { sleep = Double(device.sleepMinutes); lowPower = Double(device.lowPowerPercent) }
         .onChange(of: device.sleepMinutes) { _, v in sleep = Double(v) }
         .onChange(of: device.lowPowerPercent) { _, v in lowPower = Double(v) }

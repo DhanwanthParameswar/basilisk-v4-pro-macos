@@ -60,7 +60,7 @@ struct RootView: View {
             .toolbar {
                 // Only add the item while loading: an always-present but empty item still gets a
                 // Liquid Glass capsule, which flashes in the toolbar while the sidebar animates open.
-                if device.isLoading {
+                if device.isLoading || device.profileBusy {
                     ToolbarItem(placement: .primaryAction) {
                         ProgressView().controlSize(.small)
                     }
@@ -111,17 +111,18 @@ struct DeviceCard: View {
             MouseView(lighting: device.lightingPreview(at: Date.timeIntervalSinceReferenceDate), ledsOn: device.isConnected)
                 .frame(width: 34, height: 54)
                 .opacity(device.isConnected ? 1 : 0.4)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Basilisk V4 Pro").font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Basilisk V4 Pro").font(.headline).lineLimit(1)
                 switch device.connection {
                 case .connected(let k):
-                    HStack(spacing: 8) {
+                    Group {
                         Label(k.rawValue, systemImage: k.symbol)
                         BatteryBadge(level: device.battery, charging: device.charging)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
                 case .searching:
                     Text("Not connected").font(.caption).foregroundStyle(.secondary)
                 case .asleep:

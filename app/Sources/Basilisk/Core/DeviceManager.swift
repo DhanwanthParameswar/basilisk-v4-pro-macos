@@ -83,6 +83,9 @@ final class DeviceManager {
     private var liveTimer: Timer?
     private var bleFallbackTask: Task<Void, Never>?
     private var dongleRetryTask: Task<Void, Never>?
+    /// Coalesces lighting writes while the user drags the color picker.
+    private var effectWriteTask: Task<Void, Never>?
+    private var pendingEffectZones: Set<LightingZone> = []
     private var evaluating = false
     private var evaluateAgain = false
     private var refreshAgain = false
@@ -560,8 +563,16 @@ final class DeviceManager {
     func commitBrightness() { write([V4Pro.setBrightness(UInt8(brightness * 255))]) }
 
     func setEffect(_ e: LightingEffect, zones: [LightingZone]) {
-        for z in zones { effects[z] = e }
-        write(zones.map { V4Pro.setEffect(e, zone: $0) })
+        for z in zones { effects[z] = e }   // the preview updates at once
+        pendingEffectZones.formUnion(zones)
+        effectWriteTask?.cancel()
+        effectWriteTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, let self else { return }
+            let pending = LightingZone.allCases.filter(self.pendingEffectZones.contains)
+            self.pendingEffectZones = []
+            self.write(pending.map { V4Pro.setEffect(self.effects[$0] ?? e, zone: $0) })
+        }
     }
 
     func setSmartDimming(on: Bool, percent: Int) {
