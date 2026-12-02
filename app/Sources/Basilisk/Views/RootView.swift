@@ -98,7 +98,7 @@ struct DeviceCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            MouseView(ledColors: device.effects.mapValues(\.previewColor), ledsOn: device.isConnected)
+            MouseView(lighting: device.lightingPreview(at: Date.timeIntervalSinceReferenceDate), ledsOn: device.isConnected)
                 .frame(width: 34, height: 54)
                 .opacity(device.isConnected ? 1 : 0.4)
             VStack(alignment: .leading, spacing: 3) {

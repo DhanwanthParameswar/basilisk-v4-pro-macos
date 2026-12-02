@@ -4,6 +4,8 @@ import SwiftUI
 /// LED zones are painted in their live colours (with a soft glow) and can be clicked to select a zone.
 struct MouseView: View, Animatable {
     var ledColors: [LightingZone: Color] = [:]
+    /// Per-LED simulation of the real lighting; takes precedence over `ledColors`.
+    var lighting: LightingPreview? = nil
     var ledsOn = true
     var highlightedZone: LightingZone? = nil
     var highlightedButton: MouseButton? = nil
@@ -88,9 +90,19 @@ struct MouseView: View, Animatable {
         }
     }
 
-    private func color(for s: ArtShape) -> Color {
-        guard let z = s.zone else { return .clear }
+    private func color(for item: MouseArtPaths.Item) -> Color {
+        guard let z = item.shape.zone else { return .clear }
+        if let lighting { return lighting.color(zone: z, position: Self.ledPosition(item)) }
         return ledColors[z] ?? RGB.razerGreen.color
+    }
+
+    /// Where an LED sits along the mouse: 0 = front of the wheel, 1 = the tail of the underglow.
+    private static let ledSpan: (min: CGFloat, max: CGFloat) = {
+        let ys = MouseArtPaths.items.filter(\.shape.isLED).map(\.path.boundingRect.midY)
+        return (ys.min() ?? 0, ys.max() ?? 1)
+    }()
+    private static func ledPosition(_ item: MouseArtPaths.Item) -> Double {
+        Double((item.path.boundingRect.midY - ledSpan.min) / max(ledSpan.max - ledSpan.min, 1))
     }
 
     /// Body and LEDs (everything except selection/highlight overlays).
@@ -103,11 +115,17 @@ struct MouseView: View, Animatable {
             var glow = ctx
             glow.addFilter(.blur(radius: 6 / max(scale, 0.5)))
             for item in MouseArtPaths.items where item.shape.isLED {
-                glow.fill(item.path, with: .color(color(for: item.shape).opacity(0.9)))
+                let g: Color
+                if let lighting, let z = item.shape.zone {
+                    g = lighting.glow(zone: z, position: Self.ledPosition(item))
+                } else {
+                    g = color(for: item).opacity(0.9)
+                }
+                glow.fill(item.path, with: .color(g))
             }
         }
         for item in MouseArtPaths.items where item.shape.isLED {
-            let c = ledsOn ? color(for: item.shape) : Color(hex: 0x2A2A2A)
+            let c = ledsOn ? color(for: item) : Color(hex: 0x2A2A2A)
             ctx.fill(item.path, with: .color(c))
         }
     }

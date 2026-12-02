@@ -26,7 +26,7 @@ string) and ad-hoc signs it. You can copy the app to /Applications.
 | Performance | Up to 5 DPI stages (log slider and field, 100–50,000), active stage, polling 125 Hz–8 kHz, lift-off distance | `04:06` `00:40` `0b:0b` |
 | Buttons | Remap 13 buttons (mouse, sensitivity, clutch, profile, scroll mode, Hypershift, keyboard shortcut, disable), factory reset. Left click is locked | `02:8c` / `02:0c` |
 | Scroll Wheel | Tactile / Free-Spin / Precision, which modes the button cycles, acceleration and Smart-Reel with levels | `02:30` `15:0b` `02:16/22` `02:17/23` |
-| Lighting | Click a zone on the mouse or edit all zones; Off/Static/Breathing/Spectrum/Wave/Reactive, colour, wave direction, brightness, idle dimming | `0f:02` `0f:04` `07:13` |
+| Lighting | Click a zone on the mouse or edit all zones; Off/Static/Breathing/Spectrum/Wave/Reactive, colour, wave direction, brightness, idle dimming. Per profile, like brightness. The artwork renders each LED in linear light, so brightness, animations and click-triggered Reactive match the mouse | `0f:02` `0f:04` `07:13` |
 | Power | Battery and charging, sleep timeout, low-power threshold | `07:80/84` `07:03` `07:01` |
 | Onboard Memory | The 5 profile slots (like Synapse's On-Board Memory): activate, save the active settings into a slot, rename, delete; free flash. The other panes edit whichever profile is active | `05:81/84/04` `05:02/03` `05:08/88` `05:8c` `06:8e` |
 | Menu bar | Battery, stage buttons, polling, scroll mode | — |

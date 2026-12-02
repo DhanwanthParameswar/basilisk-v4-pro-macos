@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The mouse artwork painted with the current lighting. Animates only when something actually moves:
-/// a spectrum / wave / breathing effect (20 fps) or the wheel rolling for a selected scroll input.
+/// a spectrum / wave / breathing / reactive effect (20 fps) or the wheel rolling for a selected scroll input.
 struct LiveMouse: View {
     @Environment(DeviceManager.self) private var device
     var highlightedZone: LightingZone? = nil
@@ -9,9 +9,8 @@ struct LiveMouse: View {
     var highlightedButton: MouseButton? = nil
     var onTapButton: ((MouseButton) -> Void)? = nil
 
-    private var lightingAnimated: Bool {
-        device.brightness > 0.02 && device.effects.values.contains { [.spectrum, .wave, .breathing].contains($0.kind) }
-    }
+    private var lightingAnimated: Bool { device.lightingPreview(at: 0).isAnimated }
+    private var reactive: Bool { device.effects.values.contains { $0.kind == .reactive } }
     /// Wheel spin, eased in and out so selecting / deselecting a scroll input never jumps.
     @State private var roll = WheelRoll()
     @State private var settling = false
@@ -21,6 +20,8 @@ struct LiveMouse: View {
 
     var body: some View {
         content
+            .onAppear { if reactive { ClickTracker.shared.start() } }
+            .onChange(of: reactive) { _, on in if on { ClickTracker.shared.start() } }
             .onChange(of: highlightedButton?.wheelRoll) { _, dir in
                 let now = Date.timeIntervalSinceReferenceDate
                 roll = roll.retarget(at: now, velocity: (dir ?? 0) * WheelRoll.speed)
@@ -43,33 +44,39 @@ struct LiveMouse: View {
 
 
     private func mouse(t: Double) -> some View {
-        MouseView(ledColors: colors(t: t), highlightedZone: highlightedZone, highlightedButton: highlightedButton,
+        MouseView(lighting: device.lightingPreview(at: t, lastClick: ClickTracker.shared.lastClick),
+                  highlightedZone: highlightedZone, highlightedButton: highlightedButton,
                   onTapZone: onTapZone, onTapButton: onTapButton, wheelTilt: highlightedButton?.wheelTilt ?? 0,
                   wheelRoll: roll.angle(at: t))
             .animation(.spring(duration: 0.35, bounce: 0.3), value: highlightedButton?.wheelTilt ?? 0)
     }
+}
 
-    private func colors(t: Double) -> [LightingZone: Color] {
-        let level = max(device.brightness, 0.12)
-        var out: [LightingZone: Color] = [:]
-        for (i, zone) in LightingZone.allCases.enumerated() {
-            let e = device.effects[zone] ?? LightingEffect()
-            let c: Color
-            switch e.kind {
-            case .off: c = Color(hex: 0x252525)
-            case .spectrum: c = Color(hue: (t * 0.08).truncatingRemainder(dividingBy: 1), saturation: 0.9, brightness: 1)
-            case .wave:
-                let dir = e.reverse ? -1.0 : 1.0
-                c = Color(hue: (t * 0.12 * dir + Double(i) * 0.18).truncatingRemainder(dividingBy: 1) + (dir < 0 ? 1 : 0),
-                          saturation: 0.9, brightness: 1)
-            case .breathing:
-                let phase = (sin(t * 2.2) + 1) / 2
-                c = e.color.color.opacity(0.25 + 0.75 * phase)
-            default: c = e.color.color
-            }
-            out[zone] = e.kind == .off ? c : c.opacity(0.35 + 0.65 * level)
-        }
-        return out
+extension DeviceManager {
+    /// What the LEDs are showing at time `t` (seconds on the reference-date clock).
+    func lightingPreview(at t: Double, lastClick: Double? = nil) -> LightingPreview {
+        LightingPreview(effects: effects, level: brightness, time: t, lastClick: lastClick)
+    }
+}
+
+/// Watches mouse-button presses anywhere (no Accessibility permission needed for mouse events) so the
+/// preview can flash a Reactive effect when the real mouse does.
+@MainActor @Observable
+final class ClickTracker {
+    static let shared = ClickTracker()
+    private(set) var lastClick: Double?
+    @ObservationIgnored private var monitors: [Any] = []
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.lastClick = Date.timeIntervalSinceReferenceDate }
+        }) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in
+            self?.lastClick = Date.timeIntervalSinceReferenceDate
+            return e
+        }) { monitors.append(l) }
     }
 }
 

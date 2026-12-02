@@ -111,14 +111,3 @@ enum LogScale {
         return Int((v / step).rounded() * step)
     }
 }
-
-extension LightingEffect {
-    /// Static colour used to paint the artwork for this effect.
-    var previewColor: Color {
-        switch kind {
-        case .off: Color(hex: 0x222222)
-        case .spectrum, .wave: .accentColor
-        default: color.color
-        }
-    }
-}
