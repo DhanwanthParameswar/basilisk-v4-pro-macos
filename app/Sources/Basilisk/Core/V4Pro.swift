@@ -77,7 +77,8 @@ enum V4Pro {
     }
     static func effect(_ zone: LightingZone) -> RazerCommand { RazerCommand(0x0F, 0x82, size: 0x0C, [store, zone.rawValue]) }
 
-    /// [store, zone, effectId, flags, rate, colorCount, r, g, b, …]
+    /// [profile, zone, effectId, flags, rate, colorCount, r, g, b, …] — same encoding as Synapse's
+    /// `LightingHelper` (breathing flags: 0 random, 1 one colour, 2 two colours).
     static func setEffect(_ e: LightingEffect, zone: LightingZone) -> RazerCommand {
         var colors: [RGB] = []
         var flags: UInt8 = 0, rate: UInt8 = 0
@@ -85,11 +86,12 @@ enum V4Pro {
         case .off: break
         case .staticColor: colors = [e.color]
         case .breathing:
-            colors = [e.color] + (e.secondColor.map { [$0] } ?? [])
+            colors = e.randomColor ? [] : [e.color] + (e.secondColor.map { [$0] } ?? [])
             flags = UInt8(colors.count)
-        case .spectrum: rate = 0
-        case .wave: flags = e.reverse ? 2 : 1; rate = 40
-        case .reactive: colors = [e.color]; rate = 2
+            rate = e.rate ?? 0
+        case .spectrum: rate = e.rate ?? 0
+        case .wave: flags = e.reverse ? 2 : 1; rate = e.rate ?? 40
+        case .reactive: colors = [e.color]; rate = e.rate ?? 2
         }
         var a: [UInt8] = [store, zone.rawValue, e.kind.rawValue, flags, rate, UInt8(colors.count)]
         for c in colors { a += [c.r, c.g, c.b] }
@@ -103,6 +105,8 @@ enum V4Pro {
         if n >= 1 { e.color = RGB(r: r[6], g: r[7], b: r[8]) }
         if n >= 2 { e.secondColor = RGB(r: r[9], g: r[10], b: r[11]) }
         if kind == .wave { e.reverse = r[3] == 2 }
+        if kind == .breathing { e.randomColor = n == 0 }
+        if [.breathing, .spectrum, .wave, .reactive].contains(kind) { e.rate = r[4] }
         return e
     }
 
@@ -180,12 +184,13 @@ enum V4Pro {
         return OnboardStorage(total: total, available: u32(6), recyclable: u32(10))
     }
 
-    /// Commands whose first argument selects the profile (DPI, polling, scroll wheel, brightness,
-    /// buttons). Synapse's OBM writes exactly these per slot; everything else is device-wide.
+    /// Commands whose first argument selects the profile (DPI, polling, scroll wheel, lighting,
+    /// buttons). Lighting effects are per slot too: Synapse passes the profile id to `0f:02`, and `0f:82`
+    /// reads back different effects per slot. Everything else is device-wide.
     static func isPerProfile(_ c: RazerCommand) -> Bool {
         switch (c.cls, c.id & 0x7F) {
         case (0x00, 0x40), (0x04, 0x05), (0x04, 0x06), (0x02, 0x30), (0x02, 0x17), (0x02, 0x0C),
-             (0x0F, 0x04): true
+             (0x0F, 0x04), (0x0F, 0x02), (0x0F, 0x82): true
         default: false
         }
     }

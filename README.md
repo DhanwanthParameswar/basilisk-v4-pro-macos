@@ -8,22 +8,36 @@ Razer Synapse doesn't support the Basilisk V4 Pro on macOS. This repository cont
 2. **A full reverse-engineered spec** of the mouse: every command the firmware accepts, the packet format, all three
    transports, onboard memory, and a teardown of the firmware.
 
-<p align="center"><img src="docs/buttons.png" width="720" alt="Basilisk app showing the Buttons pane"></p>
+<p align="center"><img src="docs/overview.png" width="760" alt="Basilisk app showing the Overview pane with a live lighting preview"></p>
 
 ## The app
 
-DPI stages (100–50,000), polling rate (125 Hz–8 kHz), lift-off distance, button remapping (including keyboard
-shortcuts and DPI clutch), scroll-wheel modes, acceleration and Smart-Reel, per-zone lighting, idle dimming, sleep
-timer and low-power threshold, battery in the menu bar. Settings are stored **on the mouse**, so the app doesn't need
-to keep running.
+Everything Synapse does for this mouse on Windows, natively on the Mac:
+
+- **Performance:** up to 5 DPI stages (100–50,000), polling rate 125 Hz–8 kHz (8 kHz via the HyperPolling dongle), lift-off distance.
+- **Buttons:** remap all 13 buttons to mouse actions, DPI stages and clutch, profile switching, scroll modes or any
+  keyboard shortcut (including system combos like ⌘⇧4, F13–F24 and presets such as Mission Control and Spotlight).
+  A **Hypershift** layer gives every button a second action while a modifier button is held.
+- **System Gestures:** optional app-side actions the mouse can't store itself: Mission Control, App Exposé, Show
+  Desktop, Launchpad and switching Spaces.
+- **Scroll wheel:** Tactile / Free-Spin / Precision, which modes the button cycles through, acceleration and Smart-Reel.
+- **Lighting:** Static, Breathing, Spectrum, Wave and Reactive per zone (wheel, logo, underglow), brightness and idle
+  dimming. The mouse artwork shows a **live preview** of what the LEDs are doing, animations included.
+- **Onboard memory:** all 5 profile slots: switch, save, rename and delete, just like Synapse's On-Board Memory.
+- **Power:** battery and charging, sleep timer, low-power threshold, battery in the menu bar.
+
+Settings are stored **on the mouse**, so they work on any computer, even without the app running.
 
 It's built to be light. Discovery is hot-plug driven with no polling, there's no helper daemon or kernel extension,
-and it never asks for Input Monitoring. Details: [app/README.md](app/README.md).
+and it never asks for Input Monitoring. Only the optional System Gestures need Accessibility permission. Details:
+[app/README.md](app/README.md).
+
+<p align="center"><img src="docs/buttons.png" width="720" alt="Basilisk app showing the Buttons pane"></p>
 
 ### Download
 
 Get **Basilisk.app** from the [latest release](https://github.com/DhanwanthParameswar/basilisk-v4-pro-macos/releases/latest)
-(macOS 27, Apple silicon). It isn't notarized, so the first time, right-click the app → **Open**.
+(macOS 27, Apple silicon). It's signed and notarized: unzip, move it to Applications and open it.
 
 ### Build from source
 

@@ -522,6 +522,7 @@ final class DeviceManager {
             V4Pro.setStages(stages, active: activeStage),
             V4Pro.setBrightness(UInt8(brightness * 255))
         ]
+        settings += LightingZone.allCases.compactMap { z in effects[z].map { V4Pro.setEffect($0, zone: z) } }
         settings += MouseButton.allCases.filter(\.isRemappable).map { V4Pro.setButton($0, action(for: $0)) }
 
         await profileOperation { t in

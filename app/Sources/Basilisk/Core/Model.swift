@@ -58,9 +58,8 @@ struct RGB: Equatable, Sendable, Codable {
     init(r: UInt8, g: UInt8, b: UInt8) { self.r = r; self.g = g; self.b = b }
     init(_ color: Color) {
         let ns = NSColor(color).usingColorSpace(.sRGB) ?? .white
-        r = UInt8(max(0, min(255, ns.redComponent * 255)))
-        g = UInt8(max(0, min(255, ns.greenComponent * 255)))
-        b = UInt8(max(0, min(255, ns.blueComponent * 255)))
+        func byte(_ v: CGFloat) -> UInt8 { UInt8(max(0, min(255, (v * 255).rounded()))) }
+        r = byte(ns.redComponent); g = byte(ns.greenComponent); b = byte(ns.blueComponent)
     }
 }
 
@@ -95,6 +94,11 @@ struct LightingEffect: Equatable, Sendable {
     var color: RGB = .razerGreen
     var secondColor: RGB? = nil
     var reverse = false
+    /// Breathing with no colours: the firmware picks a new random colour every breath.
+    var randomColor = false
+    /// Firmware speed code as read from the mouse (nil = use the default for the effect).
+    /// Kept so editing the colour doesn't silently change a speed set elsewhere (e.g. Synapse).
+    var rate: UInt8? = nil
 }
 
 // MARK: - Buttons

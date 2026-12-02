@@ -10,7 +10,7 @@ struct MenuBarContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                MouseView(ledColors: device.effects.mapValues(\.previewColor), ledsOn: device.isConnected)
+                MouseView(lighting: device.lightingPreview(at: Date.timeIntervalSinceReferenceDate), ledsOn: device.isConnected)
                     .frame(width: 26, height: 42)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Basilisk V4 Pro").font(.headline)

@@ -45,15 +45,15 @@ struct LightingPane: View {
 
                 Section(zone.map { "Effect · \($0.label)" } ?? "Effect · All Zones") {
                     EffectGrid(selected: current.kind) { kind in
-                        var e = current; e.kind = kind
+                        var e = current; e.kind = kind; e.rate = nil
                         device.setEffect(e, zones: zones)
                     }
                     if current.kind.usesColor {
                         ColorPicker("Colour", selection: Binding(
                             get: { current.color.color },
-                            set: { c in var e = current; e.color = RGB(c); device.setEffect(e, zones: zones) }),
+                            set: { c in var e = current; e.color = RGB(c); e.randomColor = false; device.setEffect(e, zones: zones) }),
                                     supportsOpacity: false)
-                        ColorSwatches { rgb in var e = current; e.color = rgb; device.setEffect(e, zones: zones) }
+                        ColorSwatches { rgb in var e = current; e.color = rgb; e.randomColor = false; device.setEffect(e, zones: zones) }
                     }
                     if current.kind == .wave {
                         Picker("Direction", selection: Binding(
