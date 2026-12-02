@@ -1,5 +1,6 @@
 import Foundation
 import IOKit.hid
+import os
 
 /// Wired (1532:00E2) and HyperSpeed dongle (1532:00E3) transport.
 /// Both expose the same 90-byte vendor feature report on the 0xFF00 control interface.
@@ -12,6 +13,9 @@ final class HIDTransport: RazerTransport, @unchecked Sendable {
     private let queue = DispatchQueue(label: "basilisk.hid", qos: .userInitiated)
     private var transaction: UInt8 = 0x10
     private var isOpen = false
+    /// Set from any thread by `close()` so an in-flight transaction stops at its next poll instead
+    /// of holding the queue (and anyone waiting on it) for its whole retry budget.
+    private let closing = OSAllocatedUnfairLock(initialState: false)
 
     init(device: IOHIDDevice, kind: TransportKind) {
         self.device = device
@@ -20,17 +24,29 @@ final class HIDTransport: RazerTransport, @unchecked Sendable {
     }
 
     func send(_ cmd: RazerCommand) async throws -> RazerResponse {
+        try await run(cmd, quick: false)
+    }
+
+    /// A short-budget send for discovery and wake checks: an asleep mouse behind the dongle never
+    /// answers, and the full retry budget would hold the link for seconds each time we look.
+    func probe(_ cmd: RazerCommand) async throws -> RazerResponse {
+        try await run(cmd, quick: true)
+    }
+
+    private func run(_ cmd: RazerCommand, quick: Bool) async throws -> RazerResponse {
         try await withCheckedThrowingContinuation { cont in
             queue.async {
-                cont.resume(with: Result { try self.transact(cmd) })
+                cont.resume(with: Result { try self.transact(cmd, quick: quick) })
             }
         }
     }
 
+    /// Never blocks the caller: the device is closed on the I/O queue once the current transaction ends.
     func close() {
-        queue.sync {
-            if isOpen { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
-            isOpen = false
+        closing.withLock { $0 = true }
+        queue.async {
+            if self.isOpen { IOHIDDeviceClose(self.device, IOOptionBits(kIOHIDOptionsTypeNone)) }
+            self.isOpen = false
         }
     }
 
@@ -44,11 +60,11 @@ final class HIDTransport: RazerTransport, @unchecked Sendable {
         return transaction
     }
 
-    private func transact(_ cmd: RazerCommand) throws -> RazerResponse {
-        guard isOpen else { throw TransportError.notConnected }
+    private func transact(_ cmd: RazerCommand, quick: Bool) throws -> RazerResponse {
+        guard isOpen, !closing.withLock({ $0 }) else { throw TransportError.notConnected }
         let wireless = kind == .dongle
-        let sends = wireless ? 4 : 2
-        let polls = wireless ? 40 : 15
+        let sends = quick ? 2 : (wireless ? 4 : 2)
+        let polls = quick ? (wireless ? 14 : 8) : (wireless ? 40 : 15)
         let firstWait: useconds_t = wireless ? 12_000 : 3_000
         let pollWait: useconds_t = wireless ? 15_000 : 4_000
 
@@ -64,6 +80,7 @@ final class HIDTransport: RazerTransport, @unchecked Sendable {
             usleep(firstWait)
 
             poll: for _ in 0..<polls {
+                if closing.withLock({ $0 }) { throw TransportError.notConnected }
                 var inb = [UInt8](repeating: 0, count: RazerPacket.length)
                 var len = CFIndex(RazerPacket.length)
                 let get = IOHIDDeviceGetReport(device, kIOHIDReportTypeFeature, 0, &inb, &len)

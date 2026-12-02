@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Shared.device.start()
             GestureEngine.shared.requestAccessIfNeeded()
             GestureEngine.shared.start()
+            Updater.shared.startAutomaticChecks()
         }
     }
     /// Keep running in the menu bar after the window closes (when the extra is shown),
@@ -39,6 +40,20 @@ struct BasiliskApp: App {
             IconRenderer.render(to: CommandLine.arguments[i + 1])
             exit(0)
         }
+        Self.migrateLegacyDefaults()
+    }
+
+    /// Releases up to 1.3 shipped as `local.basilisk.v4pro`. Carry their preferences (menu bar extra,
+    /// System Gesture assignments) over to the current bundle id once, so updating loses nothing.
+    private static func migrateLegacyDefaults() {
+        let legacy = "local.basilisk.v4pro"
+        let defaults = UserDefaults.standard
+        guard Bundle.main.bundleIdentifier != legacy,
+              !defaults.bool(forKey: "migratedLegacyDefaults") else { return }
+        for (key, value) in defaults.persistentDomain(forName: legacy) ?? [:] where defaults.object(forKey: key) == nil {
+            defaults.set(value, forKey: key)
+        }
+        defaults.set(true, forKey: "migratedLegacyDefaults")
     }
 
     var body: some Scene {
@@ -49,6 +64,9 @@ struct BasiliskApp: App {
         .defaultSize(width: 980, height: 660)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await Updater.shared.check(userInitiated: true) } }
+            }
         }
 
         MenuBarExtra(isInserted: $showMenuBar) {

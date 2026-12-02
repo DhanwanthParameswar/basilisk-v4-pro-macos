@@ -10,6 +10,7 @@ struct ButtonsPane: View {
     @State private var editingHypershift = false
     /// Rows sliding under the pointer while we scroll to a clicked part must not steal the selection.
     @State private var ignoreRowHoverUntil = Date.distantPast
+    @State private var confirmReset = false
 
     private var groups: [(String, [MouseButton])] {
         let order = ["Primary", "Side", "Scroll Wheel", "Top"]
@@ -18,36 +19,18 @@ struct ButtonsPane: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 12) {
+            ArtworkPane(caption: "Click a part of the mouse to find its button.") {
                 LiveMouse(highlightedButton: selected, onTapButton: { b in
                     selected = b
                     ignoreRowHoverUntil = .now.addingTimeInterval(0.8)
                     withAnimation(.snappy) { proxy.scrollTo(b, anchor: .center) }
                 })
-                    .frame(width: 210, height: 336)
-                Text("Click a part of the mouse to find its button.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 180)
-            }
-            .padding(24)
-
-            Form {
-                if !device.supportsFullControl {
-                    Section { LimitedConnectionNotice() }
-                }
-                Section {
-                    Picker("Layer", selection: $editingHypershift) {
-                        Text("Normal").tag(false)
-                        Text("Hypershift").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                } footer: {
-                    if editingHypershift {
-                        Text("These bindings apply while a button set to Razer Hypershift is held — a second layer stored on the mouse. Unmapped buttons do nothing on this layer.")
-                    } else {
-                        Text("Your normal bindings. Switch to Hypershift to set a second layer that’s active while a Hypershift button is held.")
+            } content: {
+                if editingHypershift {
+                    Section {
+                        Label("Hypershift bindings apply while a button set to Razer Hypershift is held. Unmapped buttons do nothing on this layer.",
+                              systemImage: "square.2.layers.3d.top.filled")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 ForEach(groups, id: \.0) { group, buttons in
@@ -63,22 +46,32 @@ struct ButtonsPane: View {
                     }
                 }
                 Section {
-                    Button(editingHypershift ? "Clear Hypershift Layer" : "Restore Factory Assignments", role: .destructive) {
-                        for b in MouseButton.allCases where b.isRemappable {
-                            let target: ButtonAction = editingHypershift ? .disabled : b.factoryAction
-                            if device.action(for: b, hypershift: editingHypershift) != target {
-                                device.assign(target, to: b, hypershift: editingHypershift)
-                            }
-                        }
+                    Button(editingHypershift ? "Clear Hypershift Layer…" : "Restore Factory Assignments…", role: .destructive) {
+                        confirmReset = true
                     }
                 } footer: {
                     Text("Assignments are saved on the mouse, so they work on any computer without this app. Left click can’t be remapped.")
                 }
             }
-            .formStyle(.grouped)
         }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Layer", selection: $editingHypershift) {
+                    Text("Standard").tag(false)
+                    Text("Hypershift").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .help("Switch between the standard bindings and the Hypershift layer")
+            }
         }
-        .disabled(!device.supportsFullControl)
+        .confirmationDialog(editingHypershift ? "Clear the Hypershift layer?" : "Restore factory assignments?",
+                            isPresented: $confirmReset) {
+            Button(editingHypershift ? "Clear Layer" : "Restore", role: .destructive) { resetLayer() }
+        } message: {
+            Text(editingHypershift ? "Every button goes back to doing nothing on the Hypershift layer."
+                                   : "Every button goes back to what it did out of the box.")
+        }
         .sheet(item: $recording) { b in
             KeyRecorderSheet(button: b) { action in
                 if let action { device.assign(action, to: b, hypershift: editingHypershift) }
@@ -89,6 +82,15 @@ struct ButtonsPane: View {
             ClutchSheet(initial: { if case .dpiClutch(let d) = device.action(for: b, hypershift: editingHypershift) { return d } else { return 400 } }()) { dpi in
                 if let dpi { device.assign(.dpiClutch(dpi), to: b, hypershift: editingHypershift) }
                 clutchFor = nil
+            }
+        }
+    }
+
+    private func resetLayer() {
+        for b in MouseButton.allCases where b.isRemappable {
+            let target: ButtonAction = editingHypershift ? .disabled : b.factoryAction
+            if device.action(for: b, hypershift: editingHypershift) != target {
+                device.assign(target, to: b, hypershift: editingHypershift)
             }
         }
     }

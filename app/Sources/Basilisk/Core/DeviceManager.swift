@@ -2,6 +2,10 @@ import Foundation
 import IOKit.hid
 import Observation
 import SwiftUI
+import AppKit
+import os
+
+private let log = Logger(subsystem: "io.github.dhanwanthparameswar.basilisk", category: "connection")
 
 /// Single source of truth for the app.
 ///
@@ -17,6 +21,9 @@ final class DeviceManager {
     enum Connection: Equatable {
         case searching
         case connected(TransportKind)
+        /// The mouse was connected and stopped answering: asleep, switched off or out of range.
+        /// Basilisk keeps checking and reconnects by itself once it wakes.
+        case asleep
         case unreachable(String)
     }
 
@@ -76,6 +83,18 @@ final class DeviceManager {
     private var liveTimer: Timer?
     private var bleFallbackTask: Task<Void, Never>?
     private var dongleRetryTask: Task<Void, Never>?
+    /// Coalesces lighting writes while the user drags the color picker.
+    private var effectWriteTask: Task<Void, Never>?
+    private var pendingEffectZones: Set<LightingZone> = []
+    private var evaluating = false
+    private var evaluateAgain = false
+    private var refreshAgain = false
+    private var liveBusy = false
+    /// Consecutive commands the mouse didn't answer on the current link.
+    private var silentCount = 0
+    /// Serial of the mouse whose link went quiet; when the same mouse comes back, a light refresh is enough.
+    private var resumeSerial: String?
+    private var wakeObserver: NSObjectProtocol?
 
     var kind: TransportKind? {
         if case .connected(let k) = connection { return k }
@@ -112,6 +131,35 @@ final class DeviceManager {
         IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         hidManager = manager
         scheduleBluetoothFallback(after: 1.5)
+
+        // After the Mac sleeps the dongle link is usually stale and the mouse asleep; recheck right away.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.macDidWake() }
+        }
+    }
+
+    /// The "Reconnect" button: drop whatever link we have and look again from scratch.
+    func reconnect() {
+        if let t = transport, t.kind != .bluetooth { t.close() }
+        transport = nil
+        silentCount = 0
+        liveTimer?.invalidate()
+        connection = .searching
+        Task { await evaluateHIDCandidates() }
+        startBluetooth()
+        if let b = ble, b.isReady { adopt(b) }
+    }
+
+    private func macDidWake() {
+        Task {
+            try? await Task.sleep(for: .seconds(1))   // let USB re-enumerate
+            if let t = transport {
+                if t.kind != .usb { await confirmLink(t) }
+            } else {
+                await evaluateHIDCandidates()
+            }
+        }
     }
 
     // MARK: - Discovery
@@ -131,49 +179,69 @@ final class DeviceManager {
         if let t = transport as? HIDTransport, t.device == device {
             t.close()
             transport = nil
+            liveTimer?.invalidate()
             connection = .searching
             Task { await evaluateHIDCandidates() }
-            scheduleBluetoothFallback(after: 0.5)
+            if let b = ble, b.isReady { adopt(b) } else { scheduleBluetoothFallback(after: 0.5) }
+        } else if hidCandidates.isEmpty, transport == nil, case .unreachable = connection {
+            connection = .searching
         }
     }
 
     private func pid(_ d: IOHIDDevice) -> Int { IOHIDDeviceGetProperty(d, kIOHIDProductIDKey as CFString) as? Int ?? 0 }
 
     /// Try wired first, then the dongle. A dongle whose mouse is off/asleep/on Bluetooth enumerates
-    /// but never answers — probe it before adopting it.
+    /// but never answers — probe it (briefly) before adopting it. Only one evaluation runs at a time;
+    /// requests that arrive meanwhile are folded into one more pass.
     private func evaluateHIDCandidates() async {
+        guard !evaluating else { evaluateAgain = true; return }
+        evaluating = true
+        defer { evaluating = false }
+        repeat {
+            evaluateAgain = false
+            await evaluateOnce()
+        } while evaluateAgain
+    }
+
+    private func evaluateOnce() async {
         if let current = transport, current.kind == .usb { return }
         let ordered = hidCandidates.sorted { pid($0) < pid($1) }   // 0x00E2 (wired) before 0x00E3 (dongle)
+        var silentDongle = false
         for device in ordered {
             if let t = transport as? HIDTransport, t.device == device { return }
             let kind: TransportKind = pid(device) == 0x00E2 ? .usb : .dongle
             if let current = transport, current.kind == .dongle, kind == .dongle { return }
             let candidate = HIDTransport(device: device, kind: kind)
-            if (try? await candidate.send(V4Pro.firmware)) != nil {
+            if (try? await candidate.probe(V4Pro.firmware)) != nil, hidCandidates.contains(device) {
                 adopt(candidate)
                 return
             }
             candidate.close()
-            if kind == .dongle, transport == nil {
-                connection = .unreachable("HyperSpeed dongle found, but the mouse isn't answering. Turn it on or switch it to 2.4 GHz.")
-            }
-            if kind == .dongle { scheduleDongleRetry() }
+            if kind == .dongle { silentDongle = true }
         }
+        guard silentDongle else { return }
+        if transport == nil, connection != .asleep {
+            connection = .unreachable("HyperSpeed dongle found, but the mouse isn't answering. Turn it on, move it to wake it, or switch it to 2.4 GHz.")
+        }
+        scheduleDongleRetry()
     }
 
     /// The dongle stays enumerated while the mouse is off, asleep or on Bluetooth, so waking the
-    /// mouse produces no hot-plug event. Re-probe with backoff until it answers or the dongle leaves.
+    /// mouse produces no hot-plug event. Re-probe until it answers or the dongle leaves: every 2 s
+    /// at first (a woken mouse reappears almost at once), easing off if it stays away.
     private func scheduleDongleRetry() {
         guard dongleRetryTask == nil else { return }
         dongleRetryTask = Task { [weak self] in
-            var delay = 2.0
+            let began = Date()
             while !Task.isCancelled {
+                guard let self else { return }
+                let away = Date().timeIntervalSince(began)
+                let delay: Double = self.transport?.kind == .bluetooth ? 15 : (away < 300 ? 2 : 5)
                 try? await Task.sleep(for: .seconds(delay))
-                guard let self, !Task.isCancelled else { return }
+                guard !Task.isCancelled else { break }
                 let onHID = self.transport.map { $0.kind != .bluetooth } ?? false
-                if onHID || self.hidCandidates.isEmpty { break }
+                if onHID || !self.hidCandidates.contains(where: { self.pid($0) == 0x00E3 }) { break }
                 await self.evaluateHIDCandidates()
-                delay = min(delay * 1.5, self.transport?.kind == .bluetooth ? 30 : 10)
             }
             self?.dongleRetryTask = nil
         }
@@ -218,7 +286,10 @@ final class DeviceManager {
             b.onDisconnect = { [weak self] in
                 guard let self, self.transport?.kind == .bluetooth else { return }
                 self.transport = nil
+                self.liveTimer?.invalidate()
                 self.connection = .searching
+                // Usually it went to sleep or switched to the dongle; check the dongle right away.
+                Task { await self.evaluateHIDCandidates() }
             }
             b.onBattery = { [weak self] level in
                 guard let self, self.transport?.kind == .bluetooth else { return }
@@ -231,22 +302,96 @@ final class DeviceManager {
     private func adopt(_ t: RazerTransport) {
         if let old = transport, old !== t, old.kind != .bluetooth { old.close() }
         transport = t
+        silentCount = 0
+        log.info("adopted \(t.kind.rawValue, privacy: .public)")
         connection = .connected(t.kind)
         lastError = nil
-        Task { await refreshAll() }
+        let resuming = resumeSerial
+        resumeSerial = nil
+        Task {
+            // The same mouse waking up (or hopping links) still has the settings we last read.
+            if let resuming, let r = await read(V4Pro.serial), V4Pro.parseSerial(r) == resuming {
+                await refreshLive()
+                await refreshProfiles()
+            } else {
+                await refreshAll()
+            }
+        }
         rescheduleLiveRefresh()
+    }
+
+    // MARK: - Link health
+
+    /// Counts a command the mouse didn't answer. One miss on the dongle can be RF noise, so confirm
+    /// with a quick probe; a second miss means the link is gone.
+    private func noteNoAnswer(on t: RazerTransport, _ error: TransportError) async {
+        guard t === transport else { return }
+        if case .notConnected = error { linkLost(t); return }
+        silentCount += 1
+        if silentCount >= 2 { linkLost(t); return }
+        await confirmLink(t)
+    }
+
+    /// Quickly checks the mouse is still there; marks the link lost if it isn't.
+    private func confirmLink(_ t: RazerTransport) async {
+        do {
+            _ = try await t.probe(V4Pro.firmware)
+            if t === transport { silentCount = 0 }
+        } catch {
+            if t === transport, (error as? TransportError)?.meansNoAnswer ?? true { linkLost(t) }
+        }
+    }
+
+    /// The mouse stopped answering (asleep, switched off, out of range, or moved to another link).
+    /// Fall back to Bluetooth if it's there, otherwise wait for it to wake.
+    private func linkLost(_ t: RazerTransport) {
+        guard t === transport else { return }
+        log.info("link lost on \(t.kind.rawValue, privacy: .public)")
+        if t.kind != .bluetooth { t.close() }
+        transport = nil
+        silentCount = 0
+        liveTimer?.invalidate()
+        resumeSerial = serial
+        startBluetooth()
+        if let b = ble, b !== t, b.isReady {
+            adopt(b)
+        } else {
+            connection = .asleep
+        }
+        if t.kind == .dongle { scheduleDongleRetry() }
+        if t.kind == .usb { Task { await evaluateHIDCandidates() } }
     }
 
     // MARK: - Reading
 
     private func read(_ cmd: RazerCommand) async -> RazerResponse? {
         guard let t = transport, t.supports(cmd.cls) else { return nil }
-        return try? await t.send(V4Pro.retarget(cmd, to: activeProfile))
+        do {
+            let r = try await t.send(V4Pro.retarget(cmd, to: activeProfile))
+            if t === transport { silentCount = 0 }
+            return r
+        } catch let e as TransportError where e.meansNoAnswer {
+            await noteNoAnswer(on: t, e)
+            return nil
+        } catch {
+            if t === transport { silentCount = 0 }   // it answered, just not with data
+            return nil
+        }
     }
 
+    /// Reads every setting. Only one runs at a time; a request made meanwhile reruns it once at the end.
     func refreshAll() async {
+        guard !isLoading else { refreshAgain = true; return }
         isLoading = true
         defer { isLoading = false }
+        repeat {
+            refreshAgain = false
+            await readEverything()
+        } while refreshAgain && transport != nil
+        await refreshLiveValues()
+    }
+
+    private func readEverything() async {
 
         if let r = await read(V4Pro.firmware) { firmware = V4Pro.parseFirmware(r) }
         if let r = await read(V4Pro.serial) { serial = V4Pro.parseSerial(r) }
@@ -292,18 +437,25 @@ final class DeviceManager {
             if let r = await read(V4Pro.buttonAssignment(b, hypershift: true)), let a = V4Pro.parseAssignment(r) { hypershiftAssignments[b] = a }
         }
         await refreshProfiles()
-        await refreshLive()
     }
 
     /// Cheap values that change without the app: battery, charging, active DPI stage.
     func refreshLive() async {
+        guard transport != nil, !isLoading, !liveBusy else { return }
+        liveBusy = true
+        defer { liveBusy = false }
         // The profile button on the mouse switches profiles without telling us; reload when it does.
-        if !isLoading, !profileBusy, let r = await read(V4Pro.activeProfile),
+        if !profileBusy, let r = await read(V4Pro.activeProfile),
            (1...UInt8(OnboardProfile.slotCount)).contains(r[0]), r[0] != activeProfile {
             activeProfile = r[0]
+            liveBusy = false
             await refreshAll()
             return
         }
+        await refreshLiveValues()
+    }
+
+    private func refreshLiveValues() async {
         if let r = await read(V4Pro.battery) { battery = Int(r[1]) * 100 / 255 }
         if let r = await read(V4Pro.charging) { charging = r[1] != 0 }
         if let r = await read(V4Pro.dpiStages) {
@@ -333,8 +485,14 @@ final class DeviceManager {
         Task {
             do {
                 for c in cmds { _ = try await t.send(V4Pro.retarget(c, to: profile)) }
+                if t === transport { silentCount = 0 }
             } catch {
                 revert?()
+                if let e = error as? TransportError, e.meansNoAnswer {
+                    await noteNoAnswer(on: t, e)
+                    // The link going quiet already shows in the window; only alert if it's still up.
+                    guard t === transport else { return }
+                }
                 lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
         }
@@ -405,8 +563,16 @@ final class DeviceManager {
     func commitBrightness() { write([V4Pro.setBrightness(UInt8(brightness * 255))]) }
 
     func setEffect(_ e: LightingEffect, zones: [LightingZone]) {
-        for z in zones { effects[z] = e }
-        write(zones.map { V4Pro.setEffect(e, zone: $0) })
+        for z in zones { effects[z] = e }   // the preview updates at once
+        pendingEffectZones.formUnion(zones)
+        effectWriteTask?.cancel()
+        effectWriteTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, let self else { return }
+            let pending = LightingZone.allCases.filter(self.pendingEffectZones.contains)
+            self.pendingEffectZones = []
+            self.write(pending.map { V4Pro.setEffect(self.effects[$0] ?? e, zone: $0) })
+        }
     }
 
     func setSmartDimming(on: Bool, percent: Int) {

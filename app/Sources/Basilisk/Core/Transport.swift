@@ -46,9 +46,22 @@ protocol RazerTransport: AnyObject, Sendable {
     /// Command classes this link can carry (Bluetooth only exposes a subset — see TRANSPORTS.md).
     func supports(_ cls: UInt8) -> Bool
     func send(_ cmd: RazerCommand) async throws -> RazerResponse
+    /// Like `send`, but gives up quickly. Used to check whether the mouse is there at all.
+    func probe(_ cmd: RazerCommand) async throws -> RazerResponse
     func close()
 }
 
 extension RazerTransport {
     func supports(_ cls: UInt8) -> Bool { true }
+    func probe(_ cmd: RazerCommand) async throws -> RazerResponse { try await send(cmd) }
+}
+
+extension TransportError {
+    /// The mouse didn't answer at all (as opposed to answering "no").
+    var meansNoAnswer: Bool {
+        switch self {
+        case .timeout, .notConnected, .io: true
+        case .unsupported, .failed: false
+        }
+    }
 }

@@ -5,11 +5,7 @@ struct PerformancePane: View {
 
     var body: some View {
         @Bindable var device = device
-        Form {
-            if !device.supportsFullControl {
-                Section { LimitedConnectionNotice() }
-            }
-
+        PaneForm {
             Section {
                 ForEach(Array(device.stages.indices), id: \.self) { i in
                     StageRow(index: i)
@@ -23,12 +19,12 @@ struct PerformancePane: View {
             } header: {
                 Text("Sensitivity Stages")
             } footer: {
-                Text("The sensitivity button cycles through these stages. Click a stage’s circle to make it active. 100–50,000 DPI.")
+                Text("The sensitivity buttons step through these stages. Click a stage’s circle to make it active. 100–50,000 DPI.")
             }
 
             Section {
                 Picker("Polling rate", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
-                    ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
+                    ForEach(PollingRate.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
             } header: {
@@ -48,8 +44,6 @@ struct PerformancePane: View {
                 Text("Smart Tracking: how high you can lift the mouse before it stops tracking.")
             }
         }
-        .formStyle(.grouped)
-        .disabled(!device.supportsFullControl)
         .animation(.snappy, value: device.stages.count)
     }
 }
@@ -74,7 +68,7 @@ private struct StageRow: View {
                 .help("Make this the active stage")
 
                 Text("Stage \(index + 1)")
-                    .frame(width: 58, alignment: .leading)
+                    .fixedSize()
 
                 Slider(value: $slider, in: 0...1) { editing in
                     if !editing { device.commitStages() }
@@ -94,6 +88,7 @@ private struct StageRow: View {
                         device.stages[index].x = v; device.stages[index].y = v
                         slider = LogScale.toSlider(v)
                     }), onCommit: { device.commitStages() })
+                Text("DPI").font(.callout).foregroundStyle(.secondary)
 
                 Button {
                     device.removeStage(at: index)

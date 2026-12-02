@@ -48,6 +48,9 @@ final class BLETransport: NSObject, RazerTransport, @unchecked Sendable {
 
     func supports(_ cls: UInt8) -> Bool { [0x00, 0x05, 0x10].contains(cls) }
 
+    /// Connected and ready for commands (the mouse may already be on Bluetooth while another link is in use).
+    var isReady: Bool { queue.sync { ready } }
+
     func send(_ cmd: RazerCommand) async throws -> RazerResponse {
         guard supports(cmd.cls) else { throw TransportError.unsupported }
         await withCheckedContinuation { c in DispatchQueue.global().async { self.gate.wait(); c.resume() } }

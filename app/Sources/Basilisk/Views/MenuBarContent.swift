@@ -1,5 +1,6 @@
 import SwiftUI
 import ServiceManagement
+import Combine
 import ApplicationServices
 
 /// Compact controls in the menu bar (window-style MenuBarExtra).
@@ -17,7 +18,8 @@ struct MenuBarContent: View {
                     if let k = device.kind {
                         Label(k.longName, systemImage: k.symbol).font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Not connected").font(.caption).foregroundStyle(.secondary)
+                        Text(device.connection == .asleep ? "Asleep · move it to wake" : "Not connected")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -33,26 +35,36 @@ struct MenuBarContent: View {
             }
 
             if device.supportsFullControl {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Sensitivity").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, s in
-                            Button { device.selectStage(i) } label: {
-                                Text("\(s.x)").font(.caption.monospacedDigit()).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.glass)
-                            .tint(i == device.activeStage ? .accentColor : nil)
-                        }
+                Picker("DPI", selection: Binding(get: { device.activeStage }, set: { device.selectStage($0) })) {
+                    ForEach(Array(device.stages.enumerated()), id: \.element.id) { i, st in
+                        Text("\(st.x)").monospacedDigit().tag(i)
                     }
                 }
+                .pickerStyle(.segmented)
                 Picker("Polling", selection: Binding(get: { device.pollingRate }, set: { device.setPollingRate($0) })) {
-                    ForEach(PollingRate.allCases) { Text("\($0.label) Hz").tag($0) }
+                    ForEach(PollingRate.allCases) { Text($0.label).tag($0) }
                 }
                 Picker("Scroll", selection: Binding(get: { device.scrollMode }, set: { device.setScrollMode($0) })) {
                     ForEach(ScrollMode.allCases) { Text($0.label).tag($0) }
                 }
             } else if device.isConnected {
                 Text("Connect by cable or dongle for quick controls.").font(.caption).foregroundStyle(.secondary)
+            }
+
+            if let update = Updater.shared.available {
+                Divider()
+                HStack {
+                    Label("Basilisk \(update.version) is available", systemImage: "arrow.down.circle.fill")
+                        .font(.callout).foregroundStyle(.tint)
+                    Spacer()
+                    Button("Update…") {
+                        NSApp.setActivationPolicy(.regular)
+                        openWindow(id: "main")
+                        NSApp.activate()
+                        Updater.shared.prompt = update
+                    }
+                    .controlSize(.small)
+                }
             }
 
             Divider()
@@ -77,15 +89,21 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Toggle("Show in menu bar", isOn: $showMenuBar)
-            Toggle("Open at login", isOn: Binding(get: { launchAtLogin }, set: { on in
-                do {
-                    if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                } catch {}
-                launchAtLogin = SMAppService.mainApp.status == .enabled
-            }))
-            Text("Your settings live on the mouse itself; Basilisk only needs to run while you change them. Keeping it in the menu bar shows battery and quick controls.")
-                .font(.caption).foregroundStyle(.secondary)
+            Section {
+                Toggle("Show in menu bar", isOn: $showMenuBar)
+                Toggle("Open at login", isOn: Binding(get: { launchAtLogin }, set: { on in
+                    do {
+                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    } catch {}
+                    launchAtLogin = SMAppService.mainApp.status == .enabled
+                }))
+            } header: {
+                Text("General")
+            } footer: {
+                Text("Your settings live on the mouse itself; Basilisk only needs to run while you change them. Keeping it in the menu bar shows battery and quick controls.")
+            }
+
+            UpdatesSection()
 
             PermissionsSection()
         }
@@ -104,7 +122,7 @@ struct PermissionsSection: View {
         Section("Permissions") {
             permissionRow(
                 title: "Accessibility",
-                detail: "Required for System Gestures — button actions macOS has no stored shortcut for, like Mission Control, Launchpad and switching Spaces.",
+                detail: "Needed for System Gestures: button actions macOS has no stored shortcut for, like Mission Control, Launchpad and switching Spaces.",
                 granted: accessibility
             ) {
                 GestureEngine.shared.requestAccessIfNeeded()
@@ -132,6 +150,42 @@ struct PermissionsSection: View {
             } else {
                 Button("Enable…", action: enable).buttonStyle(.borderedProminent)
             }
+        }
+    }
+}
+
+struct UpdatesSection: View {
+    @State private var updater = Updater.shared
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Check for updates automatically", isOn: Binding(get: { updater.autoCheck }, set: { updater.autoCheck = $0 }))
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version \(Updater.currentVersion)")
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                if let r = updater.available {
+                    Button("Update to \(r.version)…") { updater.prompt = r }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("Check Now") { Task { await updater.check(userInitiated: true) } }
+                        .disabled(updater.state == .checking)
+                }
+            }
+        }
+    }
+
+    private var status: String {
+        switch updater.state {
+        case .checking: return "Checking…"
+        case .available(let r): return "Basilisk \(r.version) is available."
+        case .downloading(let f): return "Downloading… \(Int(f * 100))%"
+        case .installing: return "Installing…"
+        case .failed(let why): return why
+        case .upToDate, .idle:
+            guard let d = updater.lastChecked else { return "Not checked yet." }
+            return "Last checked \(d.formatted(.relative(presentation: .named)))."
         }
     }
 }
