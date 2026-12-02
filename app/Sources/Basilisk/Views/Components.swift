@@ -16,6 +16,7 @@ struct PaneForm<Content: View>: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }
 
@@ -28,16 +29,23 @@ struct ArtworkPane<Art: View, Content: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 14) {
-                art.frame(width: 190, height: 304)
-                Text(caption)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 180)
+            // A scroll view of its own so the toolbar's scroll-edge backing spans the whole
+            // window width, instead of stopping where the form column starts.
+            ScrollView {
+                VStack(spacing: 14) {
+                    art.frame(width: 190, height: 304)
+                    Text(caption)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(width: 180)
+                }
+                .padding(.top, 24)
+                .padding(.horizontal, 20)
             }
-            .padding(.top, 24)
-            .padding(.horizontal, 20)
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(width: 230)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            .scrollEdgeEffectStyle(.soft, for: .top)
 
             PaneForm { content }
         }
